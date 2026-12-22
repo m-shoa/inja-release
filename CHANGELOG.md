@@ -2,7 +2,7 @@
 
 All notable changes to this package. Versions follow `MAJOR.MINOR.PATCH`.
 
-## 1.0.0 — Unreleased
+## 1.0.0 — 2026-12-22
 
 First release as `inja-release`, a standalone package. It was developed as
 `inja_update`; see *Upgrading from inja_update* in the README.
