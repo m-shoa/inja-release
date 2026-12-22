@@ -1,0 +1,16 @@
+# Notes and plans stay local.
+docs/
+*.md
+!README.md
+!CHANGELOG.md
+
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+
+.DS_Store
+.ruff_cache/

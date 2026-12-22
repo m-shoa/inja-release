@@ -1,0 +1,108 @@
+# Build the package, check the wheel contents and run the tests against the
+# installed wheel. It never connects to a server and needs no secrets.
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the wheel and the source archive
+        run: |
+          python -m pip install --upgrade build
+          python -m build --outdir dist .
+      - name: Check the wheel contents
+        run: |
+          python - <<'PY'
+          import glob, sys, zipfile
+          names = set(zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist())
+          required = [
+              "inja_release/apps.py",
+              "inja_release/changelog.py",
+              "inja_release/release.py",
+              "inja_release/notice.py",
+              "inja_release/context_processors.py",
+              "inja_release/deployment/core.py",
+              "inja_release/deployment/backup.py",
+              "inja_release/deployment/redaction.py",
+              "inja_release/deployment/django_config.py",
+              "inja_release/deployment/urls.py",
+              "inja_release/migrations/0001_initial.py",
+              "inja_release/management/commands/inja_release_apply.py",
+              "inja_release/management/commands/inja_release_deploy.py",
+              "inja_release/management/commands/inja_release_worker.py",
+              "inja_release/templates/inja_release/notice.html",
+          ]
+          missing = [name for name in required if name not in names]
+          unwanted = [
+              name for name in names
+              if not name.startswith(("inja_release/", "inja_release-"))
+              or name.endswith((".md", "runtests.py"))
+          ]
+          if missing or unwanted:
+              print("Missing:", missing)
+              print("Should not be packaged:", unwanted)
+              sys.exit(1)
+          print(f"Wheel OK: {len(names)} files")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.10"
+            django: "5.2"
+          - python: "3.12"
+            django: "5.2"
+          - python: "3.12"
+            django: "6.0"
+          - python: "3.13"
+            django: "6.0"
+    name: Python ${{ matrix.python }}, Django ${{ matrix.django }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Install the built wheel and Django ${{ matrix.django }}
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "Django~=${{ matrix.django }}.0" dist/*.whl
+      - name: Run the tests against the installed package
+        # From a copy outside the checkout, so the installed wheel is tested,
+        # not the source folder next to runtests.py.
+        run: |
+          git config --global init.defaultBranch main
+          cp -R tests runtests.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          python runtests.py -v 2

@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inja-release"
+version = "1.0.0"
+description = "Release, GitHub webhook deployment and release notes for Django projects"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Mostafa Shoa" }]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Framework :: Django",
+    "Framework :: Django :: 5.2",
+    "Framework :: Django :: 6.0",
+]
+dependencies = [
+    "Django>=5.2",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+# The legacy remote update service (INJA_RELEASE_LEGACY_ENABLED=true).
+legacy = ["requests>=2.31"]
+
+[tool.setuptools.packages.find]
+include = ["inja_release*"]
+
+[tool.setuptools.package-data]
+inja_release = [
+    "templates/**/*",
+    "scripts/*.sh",
+]

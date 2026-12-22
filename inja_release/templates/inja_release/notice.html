@@ -1,0 +1,74 @@
+{% comment %}
+Default release notice window. Include it once in your base layout:
+
+    {% include "inja_release/notice.html" %}
+
+It renders nothing unless the context processor
+inja_release.context_processors.notice found unseen releases.
+Override it by creating templates/inja_release/notice.html in your
+project. Available data:
+
+    inja_release_notice.releases   newest first; each has version,
+                                          title, date, changes (type, text)
+    inja_release_notice.labels     title, version, new, improved, fixed
+    inja_release_notice.seen_url   POST here (with the CSRF token)
+                                          when the user closes the window
+{% endcomment %}
+{% if inja_release_notice %}{% with notice=inja_release_notice %}
+<dialog id="inja-release-notice" class="inja-release-notice" aria-labelledby="inja-release-notice-title">
+  <style>
+    .inja-release-notice { max-width: 36rem; width: calc(100% - 2rem); border: 0; border-radius: .5rem; padding: 0; box-shadow: 0 .5rem 2rem rgba(0, 0, 0, .25); font: inherit; color: inherit; }
+    .inja-release-notice::backdrop { background: rgba(0, 0, 0, .4); }
+    .inja-release-notice header, .inja-release-notice footer { padding: 1rem 1.25rem; }
+    .inja-release-notice header h2 { margin: 0; font-size: 1.15rem; }
+    .inja-release-notice .inja-release-body { padding: 0 1.25rem; max-height: 60vh; overflow-y: auto; }
+    .inja-release-notice section + section { border-top: 1px solid rgba(127, 127, 127, .25); }
+    .inja-release-notice h3 { margin: 1rem 0 .25rem; font-size: 1rem; }
+    .inja-release-notice .inja-release-date { opacity: .7; font-size: .85rem; }
+    .inja-release-notice ul { list-style: none; margin: .5rem 0 1rem; padding: 0; }
+    .inja-release-notice li { display: flex; gap: .5rem; align-items: baseline; margin: .35rem 0; }
+    .inja-release-notice .inja-release-type { flex: none; font-size: .75rem; padding: .1rem .45rem; border-radius: 1rem; background: rgba(127, 127, 127, .15); }
+    .inja-release-notice footer { text-align: end; }
+    .inja-release-notice button { font: inherit; padding: .4rem 1.2rem; border-radius: .35rem; border: 0; cursor: pointer; background: #2563eb; color: #fff; }
+  </style>
+  <header>
+    <h2 id="inja-release-notice-title">{{ notice.labels.title }}</h2>
+  </header>
+  <div class="inja-release-body">
+    {% for release in notice.releases %}
+    <section>
+      <h3>{{ notice.labels.version }} {{ release.version }}{% if release.title %}: {{ release.title }}{% endif %}</h3>
+      {% if release.date %}<div class="inja-release-date">{{ release.date }}</div>{% endif %}
+      <ul>
+        {% for change in release.changes %}
+        <li>
+          <span class="inja-release-type">{% if change.type == "new" %}{{ notice.labels.new }}{% elif change.type == "improved" %}{{ notice.labels.improved }}{% else %}{{ notice.labels.fixed }}{% endif %}</span>
+          <span>{{ change.text }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </div>
+  <footer>
+    <form method="dialog"><button type="submit" autofocus>OK</button></form>
+  </footer>
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("inja-release-notice");
+  if (!dialog || typeof dialog.showModal !== "function") { return; }
+  var sent = false;
+  dialog.addEventListener("close", function () {
+    if (sent) { return; }
+    sent = true;
+    fetch("{{ notice.seen_url|escapejs }}", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": "{{ csrf_token|escapejs }}" }
+    }).catch(function () {});
+  });
+  dialog.showModal();
+})();
+</script>
+{% endwith %}{% endif %}
