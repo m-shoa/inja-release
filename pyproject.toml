@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "inja-release"
-version = "1.0.0"
+version = "1.0.1"
 description = "Release, GitHub webhook deployment and release notes for Django projects"
 readme = "README.md"
 requires-python = ">=3.10"

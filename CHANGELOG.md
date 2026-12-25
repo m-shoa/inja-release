@@ -2,7 +2,7 @@
 
 All notable changes to this package. Versions follow `MAJOR.MINOR.PATCH`.
 
-## 1.0.1 — unreleased
+## 1.0.1 — 2026-12-25
 
 ### Security
 - Legacy updater: applying an update needs a CSRF token, paths stay inside the
