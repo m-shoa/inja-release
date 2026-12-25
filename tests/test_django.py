@@ -29,8 +29,8 @@ from inja_release.context_processors import notice as notice_context
 from inja_release.deployment import django_views
 from inja_release.deployment.core import DeploymentStatus, STATUS_TOKEN_HEADER, prepare_data_dir
 from inja_release.deployment.django_config import _is_management_command, deployment_config
-from inja_release.models import NoticeSeen, UpdateSettings
-from inja_release.services import UpdateService
+from inja_release.models import NoticeSeen, UpdateHistory, UpdateLog, UpdateSettings
+from inja_release.services import UpdateError, UpdateService
 from inja_release.views import apply_update
 from tests.test_deployment import GitProjectMixin
 
@@ -658,3 +658,95 @@ class LegacyApplyCsrfTests(TestCase):
         response, apply = self.post(**{"X-CSRFToken": token})
         self.assertEqual(response.status_code, 200)
         apply.assert_called_once()
+
+
+class LegacyChangeMixin(ProjectDirMixin):
+    """Applies single changes of a legacy update to a temporary project."""
+
+    def setUp(self):
+        super().setUp()
+        self.history = UpdateHistory.objects.create(
+            version="1.1.0", update_type="manual", status="in_progress", started_at=timezone.now()
+        )
+
+    def apply(self, **change):
+        UpdateService()._apply_change(change, self.history)
+
+    def assert_refused(self, message, **change):
+        with self.assertRaisesMessage(UpdateError, message):
+            self.apply(**change)
+        log = UpdateLog.objects.latest("id")
+        self.assertEqual(log.status, "error")
+        self.assertIn(message, log.message)
+
+
+class LegacyPathTests(LegacyChangeMixin, TestCase):
+    """Paths of the update JSON stay inside the project."""
+
+    def setUp(self):
+        super().setUp()
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        self.outside = Path(outside.name)
+        (self.outside / "keep.py").write_text("raise SystemExit(1)")
+        (self.project / "link").symlink_to(self.outside)
+        scripts = self.project / "updates" / "scripts"
+        scripts.mkdir(parents=True)
+        (scripts / "link").symlink_to(self.outside)
+        (self.project / "manage.py").write_text("")
+
+    def bad_paths(self):
+        up = f"../{self.outside.name}"
+        return [str(self.outside), up, f"a/../{up}", "link", "link/keep.py", ".", "", None]
+
+    def test_folder_change_outside_is_refused(self):
+        """Neither create nor delete reaches a folder outside the project."""
+        for action in ("create", "delete"):
+            for path_ in self.bad_paths():
+                with self.subTest(action=action, path=path_):
+                    self.assert_refused(
+                        "Path is outside the project", type="folder", action=action, path=path_
+                    )
+        self.assertTrue((self.outside / "keep.py").exists())
+        self.assertTrue((self.project / "manage.py").exists())
+
+    def test_file_change_outside_is_refused(self):
+        """Update and delete are refused before any download."""
+        for action in ("update", "delete"):
+            for path_ in self.bad_paths():
+                with (
+                    self.subTest(action=action, path=path_),
+                    patch("inja_release.services.requests.get") as get,
+                ):
+                    self.assert_refused(
+                        "Path is outside the project",
+                        type="file", action=action, path=path_, download_url="https://e.com/x",
+                    )
+                    get.assert_not_called()
+        self.assertTrue((self.outside / "keep.py").exists())
+
+    def test_script_outside_scripts_folder_is_refused(self):
+        """Only files under updates/scripts run."""
+        with patch("inja_release.services.subprocess.run") as run:
+            for path_ in [*self.bad_paths(), "../../manage.py"]:
+                with self.subTest(path=path_):
+                    self.assert_refused("Path is outside the project", type="script", file=path_)
+        run.assert_not_called()
+
+    def test_paths_inside_work(self):
+        """Folders are created and deleted, files deleted and scripts run inside the project."""
+        self.apply(type="folder", action="create", path="media/new")
+        self.assertTrue((self.project / "media" / "new").is_dir())
+        self.apply(type="folder", action="delete", path="media", backup=True)
+        self.assertFalse((self.project / "media").exists())
+        self.apply(type="file", action="delete", path="manage.py", backup=True)
+        self.assertFalse((self.project / "manage.py").exists())
+        (self.project / "updates" / "scripts" / "ok.py").write_text("open('done', 'w').close()")
+        self.apply(type="script", file="ok.py")
+        self.assertTrue((self.project / "done").exists())
+
+    def test_missing_script_is_reported(self):
+        """A script that does not exist is logged as an error."""
+        with self.assertRaises(FileNotFoundError):
+            self.apply(type="script", file="none.py")
+        self.assertEqual(UpdateLog.objects.latest("id").status, "error")

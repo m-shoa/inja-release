@@ -16,6 +16,8 @@ from django.db import transaction
 from django.core.management import call_command
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 
 from .models import UpdateSettings, UpdateHistory, UpdateLog
 
@@ -30,6 +32,27 @@ class UpdateCheckError(Exception):
 class UpdateError(Exception):
     """Exception raised when update application fails."""
     pass
+
+
+def _path_inside(base: Path, path: Any) -> Path:
+    """
+    Return base / path for a path that comes from the update JSON.
+
+    Raises:
+        UpdateError: If path is empty, absolute, has "..", is base itself, or
+            leaves base through a symlink
+    """
+    base = Path(base)
+    full_path = base / str(path or '')
+    resolved, root = full_path.resolve(), base.resolve()
+    if (
+        Path(str(path)).is_absolute()
+        or '..' in Path(str(path)).parts
+        or resolved == root
+        or not resolved.is_relative_to(root)
+    ):
+        raise UpdateError(f'Path is outside the project: {path}')
+    return full_path
 
 
 class UpdateService:
@@ -294,9 +317,9 @@ class UpdateService:
         """
         action = change.get('action')
         folder_path = change.get('path')
-        full_path = Path(settings.BASE_DIR) / folder_path
         
         try:
+            full_path = _path_inside(settings.BASE_DIR, folder_path)
             if action == 'create':
                 full_path.mkdir(parents=True, exist_ok=True)
                 message = f'فولدر {folder_path} ایجاد شد'
@@ -339,9 +362,9 @@ class UpdateService:
         action = change.get('action', 'update')
         file_path = change.get('path')
         backup = change.get('backup', False)
-        full_path = Path(settings.BASE_DIR) / file_path
         
         try:
+            full_path = _path_inside(settings.BASE_DIR, file_path)
             if action == 'update':
                 # Backup if needed
                 if backup and full_path.exists():
@@ -407,16 +430,15 @@ class UpdateService:
             update_history (UpdateHistory): Update history record
         """
         script_file = change.get('file')
-        script_path = Path(settings.BASE_DIR) / 'updates' / 'scripts' / script_file
         
         try:
+            script_path = _path_inside(
+                Path(settings.BASE_DIR) / 'updates' / 'scripts', script_file
+            )
             if not script_path.exists():
                 raise FileNotFoundError(f'Script file not found: {script_file}')
             
             # Execute script
-            import subprocess
-            import sys
-            
             logger.info(f'Executing script: {script_file}')
             
             result = subprocess.run(
