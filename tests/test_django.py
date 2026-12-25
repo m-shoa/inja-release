@@ -13,14 +13,14 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
 from django.template.loader import render_to_string
-from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
-from django.urls import resolve, reverse
+from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.urls import path, resolve, reverse
 from django.utils import timezone
 
 from inja_release import environment
@@ -31,6 +31,7 @@ from inja_release.deployment.core import DeploymentStatus, STATUS_TOKEN_HEADER, 
 from inja_release.deployment.django_config import _is_management_command, deployment_config
 from inja_release.models import NoticeSeen, UpdateSettings
 from inja_release.services import UpdateService
+from inja_release.views import apply_update
 from tests.test_deployment import GitProjectMixin
 
 SECRET = "test-secret-value"
@@ -625,3 +626,35 @@ class UpdateServiceCheckIntervalTests(TestCase):
             except Exception:
                 pass
         get.assert_called_once()
+
+
+@override_settings(ROOT_URLCONF=(path("apply/", apply_update),))
+class LegacyApplyCsrfTests(TestCase):
+    """The legacy apply view needs a CSRF token."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user("staff", password="x", is_staff=True)
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.force_login(user)
+
+    def post(self, **headers):
+        with patch("inja_release.views.UpdateService") as service:
+            service.return_value.apply_update.return_value = Mock(id=1)
+            response = self.client.post(
+                "/apply/", '{"version": "1.1.0"}', content_type="text/plain", headers=headers
+            )
+        return response, service.return_value.apply_update
+
+    def test_post_without_token_is_refused(self):
+        """A staff session alone gets 403 and nothing is applied."""
+        response, apply = self.post()
+        self.assertEqual(response.status_code, 403)
+        apply.assert_not_called()
+
+    def test_post_with_token_is_applied(self):
+        """The same request with a valid token reaches the service."""
+        token = "a" * 32
+        self.client.cookies["csrftoken"] = token
+        response, apply = self.post(**{"X-CSRFToken": token})
+        self.assertEqual(response.status_code, 200)
+        apply.assert_called_once()

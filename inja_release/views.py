@@ -6,7 +6,6 @@ import json
 from django.http import JsonResponse
 from django.contrib.admin.views.decorators import staff_member_required
 from django.views.decorators.http import require_http_methods
-from django.views.decorators.csrf import csrf_exempt
 
 from .services import UpdateService, UpdateCheckError, UpdateError
 from .models import UpdateHistory
@@ -35,7 +34,6 @@ def check_updates(request):
 
 @staff_member_required
 @require_http_methods(["POST"])
-@csrf_exempt
 def apply_update(request):
     """
     اعمال بروزرسانی.
