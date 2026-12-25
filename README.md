@@ -34,6 +34,7 @@ Everything runs through `manage.py`; every setting lives in the project's
 [Troubleshooting](#troubleshooting) ·
 [Legacy remote updater](#legacy-remote-updater) ·
 [Upgrading from inja_update](#upgrading-from-inja_update) ·
+[Author](#author) ·
 [Development](#development)
 
 ## Requirements
@@ -612,6 +613,14 @@ Commands are renamed: `inja_update_release` → `inja_release_deploy`,
 to `INJA_RELEASE_*`. The default data folder `inja_update_data/` is renamed to
 `inja_release_data/` the first time no deployment is using it (not when a data
 folder is set explicitly). The status header is now `X-Inja-Release-Token`.
+
+## Author
+
+Mostafa Shoa — <mostafa.shoa@gmail.com>
+
+Questions and bug reports: GitHub issues. Security problems: please report
+them privately (GitHub › Security › Report a vulnerability) or by email, not
+in a public issue.
 
 ## Development
 
