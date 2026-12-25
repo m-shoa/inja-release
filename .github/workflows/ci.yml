@@ -95,9 +95,10 @@ jobs:
           name: dist
           path: dist/
       - name: Install the built wheel and Django ${{ matrix.django }}
+        # The tests also cover the legacy updater, which needs its extra.
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "Django~=${{ matrix.django }}.0" dist/*.whl
+          python -m pip install "Django~=${{ matrix.django }}.0" "$(ls dist/*.whl)[legacy]"
       - name: Run the tests against the installed package
         # From a copy outside the checkout, so the installed wheel is tested,
         # not the source folder next to runtests.py.
