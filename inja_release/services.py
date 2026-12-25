@@ -55,6 +55,24 @@ def _path_inside(base: Path, path: Any) -> Path:
     return full_path
 
 
+def _get_https(url: str, timeout: int) -> requests.Response:
+    """
+    Return the response of a GET request made over https only.
+
+    Raises:
+        UpdateError: If url, or an address it redirects to, is not https
+        requests.RequestException: If the request fails
+    """
+    if not url.lower().startswith('https://'):
+        raise UpdateError(f'Only https URLs are allowed: {url}')
+    response = requests.get(url, timeout=timeout)
+    for step in [*response.history, response]:
+        if not step.url.lower().startswith('https://'):
+            raise UpdateError(f'Only https URLs are allowed: {step.url}')
+    response.raise_for_status()
+    return response
+
+
 class UpdateService:
     """
     Service for managing application updates.
@@ -119,11 +137,7 @@ class UpdateService:
         try:
             # Fetch update information from URL
             logger.info(f'Checking for updates from: {self.settings.update_url}')
-            response = requests.get(
-                self.settings.update_url,
-                timeout=10
-            )
-            response.raise_for_status()
+            response = _get_https(self.settings.update_url, timeout=10)
             
             # Parse JSON response
             data = response.json()
@@ -231,11 +245,7 @@ class UpdateService:
             dict: Update information or None if not found
         """
         try:
-            response = requests.get(
-                self.settings.update_url,
-                timeout=10
-            )
-            response.raise_for_status()
+            response = _get_https(self.settings.update_url, timeout=10)
             data = response.json()
             
             # Find update for this version
@@ -245,6 +255,8 @@ class UpdateService:
             
             return None
             
+        except UpdateError:
+            raise
         except Exception as e:
             logger.error(f'Error getting update info: {str(e)}', exc_info=True)
             return None
@@ -380,8 +392,7 @@ class UpdateService:
                 # Download and update file
                 download_url = change.get('download_url')
                 if download_url:
-                    response = requests.get(download_url, timeout=30)
-                    response.raise_for_status()
+                    response = _get_https(download_url, timeout=30)
                     
                     # Create directory if needed
                     full_path.parent.mkdir(parents=True, exist_ok=True)

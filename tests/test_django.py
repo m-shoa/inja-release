@@ -17,6 +17,7 @@ from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
 from django.template.loader import render_to_string
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
@@ -30,7 +31,7 @@ from inja_release.deployment import django_views
 from inja_release.deployment.core import DeploymentStatus, STATUS_TOKEN_HEADER, prepare_data_dir
 from inja_release.deployment.django_config import _is_management_command, deployment_config
 from inja_release.models import NoticeSeen, UpdateHistory, UpdateLog, UpdateSettings
-from inja_release.services import UpdateError, UpdateService
+from inja_release.services import UpdateCheckError, UpdateError, UpdateService
 from inja_release.views import apply_update
 from tests.test_deployment import GitProjectMixin
 
@@ -750,3 +751,59 @@ class LegacyPathTests(LegacyChangeMixin, TestCase):
         with self.assertRaises(FileNotFoundError):
             self.apply(type="script", file="none.py")
         self.assertEqual(UpdateLog.objects.latest("id").status, "error")
+
+
+def https_response(content=b"", url="https://example.com/x", history=()):
+    """A requests response double."""
+    return Mock(
+        content=content, url=url, history=list(history), json=lambda: json.loads(content)
+    )
+
+
+class LegacyHttpsTests(LegacyChangeMixin, TestCase):
+    """The update JSON and its files are only read over https."""
+
+    def test_update_url_field_accepts_only_https(self):
+        """The model refuses http and accepts https."""
+        update_settings = UpdateSettings.get_settings()
+        update_settings.update_url = "http://example.com/latest.json"
+        with self.assertRaises(ValidationError) as raised:
+            update_settings.clean_fields()
+        self.assertEqual(list(raised.exception.message_dict), ["update_url"])
+        update_settings.update_url = "https://example.com/latest.json"
+        update_settings.clean_fields()
+
+    def test_saved_http_update_url_is_refused(self):
+        """An http address saved before this rule is refused when used."""
+        UpdateSettings.get_settings()
+        UpdateSettings.objects.update(update_url="http://example.com/latest.json")
+        message = "Only https URLs are allowed: http://example.com/latest.json"
+        with patch("inja_release.services.requests.get") as get:
+            with self.assertRaisesMessage(UpdateCheckError, message):
+                UpdateService().check_for_updates(force=True)
+            with self.assertRaisesMessage(UpdateError, message):
+                UpdateService().apply_update("1.1.0")
+        get.assert_not_called()
+
+    def test_http_download_is_refused(self):
+        """An http download_url is refused without a request."""
+        with patch("inja_release.services.requests.get") as get:
+            self.assert_refused(
+                "Only https URLs are allowed: http://example.com/x",
+                type="file", path="a.py", download_url="http://example.com/x",
+            )
+        get.assert_not_called()
+        self.assertFalse((self.project / "a.py").exists())
+
+    def test_redirect_through_http_is_refused(self):
+        """A redirect that passes through http is refused, even if it ends on https."""
+        step = Mock(url="http://example.com/x")
+        for response in (https_response(url=step.url), https_response(history=[step])):
+            with self.subTest(url=response.url), patch(
+                "inja_release.services.requests.get", return_value=response
+            ):
+                self.assert_refused(
+                    "Only https URLs are allowed",
+                    type="file", path="a.py", download_url="https://example.com/x",
+                )
+        self.assertFalse((self.project / "a.py").exists())

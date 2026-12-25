@@ -5,6 +5,7 @@ This module contains models for managing automatic and manual updates
 of the application.
 """
 
+from django.core.validators import URLValidator
 from django.db import models
 from django.conf import settings
 
@@ -64,8 +65,9 @@ class UpdateSettings(models.Model):
     update_url = models.URLField(
         max_length=500,
         blank=True,
+        validators=[URLValidator(schemes=['https'])],
         verbose_name='آدرس بروزرسانی',
-        help_text='URL فایل JSON بروزرسانی'
+        help_text='URL فایل JSON بروزرسانی (فقط https)'
     )
     
     current_version = models.CharField(
