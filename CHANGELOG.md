@@ -9,6 +9,10 @@ All notable changes to this package. Versions follow `MAJOR.MINOR.PATCH`.
   project, only `https://` addresses are read, and downloaded files need a
   matching `sha256`.
 
+### Fixed
+- A release stops before changing anything when git ignores a file it has to
+  commit. An empty `INJA_RELEASE_CHANGELOG_FILE` writes no Markdown changelog.
+
 ### Upgrade notes
 - Run `migrate`.
 - Legacy updater only: add `sha256` to every file with a `download_url` in the

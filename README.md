@@ -519,7 +519,7 @@ after changing it; `manage.py` commands read it every time.
 | `INJA_RELEASE_VERSION_FILE` | Django settings file | Python file holding the version |
 | `INJA_RELEASE_VERSION_VARIABLE` | `APP_VERSION` | quoted variable in that file |
 | `INJA_RELEASE_CHANGELOG_JSON` | `changelog.json` | release notes, also read by the window |
-| `INJA_RELEASE_CHANGELOG_FILE` | `CHANGELOG.md` | generated Markdown changelog |
+| `INJA_RELEASE_CHANGELOG_FILE` | `CHANGELOG.md` | generated Markdown changelog; empty value: no Markdown file is written |
 | `INJA_RELEASE_LEGACY_ENABLED` | `false` | turns the legacy updater on |
 
 ## Troubleshooting

@@ -10,7 +10,7 @@ import sys
 from django.conf import settings
 from django.core.management.base import CommandError
 
-from inja_release.environment import env_value, load_environment
+from inja_release.environment import env_value, load_environment, optional_env_value
 from inja_release.release import ReleaseConfig, ReleaseError
 
 
@@ -53,7 +53,9 @@ def release_config() -> ReleaseConfig:
             tag_prefix=env_value("INJA_RELEASE_TAG_PREFIX", "v"),
             version_variable=env_value("INJA_RELEASE_VERSION_VARIABLE", "APP_VERSION"),
             changelog_json=env_value("INJA_RELEASE_CHANGELOG_JSON", "changelog.json"),
-            changelog_file=env_value("INJA_RELEASE_CHANGELOG_FILE", "CHANGELOG.md"),
+            changelog_file=optional_env_value(
+                "INJA_RELEASE_CHANGELOG_FILE", "CHANGELOG.md"
+            ),
         )
     except ReleaseError as exc:
         raise CommandError(str(exc)) from exc

@@ -30,6 +30,7 @@ from inja_release.context_processors import notice as notice_context
 from inja_release.deployment import django_views
 from inja_release.deployment.core import DeploymentStatus, STATUS_TOKEN_HEADER, prepare_data_dir
 from inja_release.deployment.django_config import _is_management_command, deployment_config
+from inja_release.management.commands._release_common import release_config
 from inja_release.models import NoticeSeen, UpdateHistory, UpdateLog, UpdateSettings
 from inja_release.services import UpdateCheckError, UpdateError, UpdateService
 from inja_release.views import apply_update
@@ -218,6 +219,17 @@ class SettingsTests(ProjectDirMixin, SimpleTestCase):
         self.assertTrue(_is_management_command(["manage.py", "migrate"]))
         self.assertFalse(_is_management_command(["manage.py", "runserver"]))
         self.assertFalse(_is_management_command(["/usr/bin/passenger_wsgi.py"]))
+
+
+class ReleaseConfigTests(ProjectDirMixin, SimpleTestCase):
+    environment = {"INJA_RELEASE_VERSION_FILE": "version.py"}
+
+    def test_markdown_changelog_is_written_by_default(self):
+        self.assertEqual(release_config().changelog_file, "CHANGELOG.md")
+
+    def test_empty_changelog_file_turns_the_markdown_changelog_off(self):
+        with patch.dict(os.environ, {"INJA_RELEASE_CHANGELOG_FILE": ""}):
+            self.assertIsNone(release_config().changelog_file)
 
 
 class CommandTests(GitProjectMixin, SimpleTestCase):

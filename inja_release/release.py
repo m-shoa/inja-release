@@ -54,7 +54,8 @@ class ReleaseConfig:
     tag_prefix: str = "v"
     version_variable: str = "APP_VERSION"
     changelog_json: str = "changelog.json"
-    changelog_file: str = "CHANGELOG.md"
+    # Generated Markdown file; None or "" writes no file.
+    changelog_file: Optional[str] = "CHANGELOG.md"
 
     def __post_init__(self) -> None:
         project_dir = Path(self.project_dir).expanduser().resolve()
@@ -72,8 +73,10 @@ class ReleaseConfig:
             raise ReleaseError("tag_prefix contains unsupported characters")
         if not _SAFE_VARIABLE.fullmatch(self.version_variable):
             raise ReleaseError("version_variable must be a Python variable name")
-        for name in ("version_file", "changelog_json", "changelog_file"):
+        for name in ("version_file", "changelog_json"):
             self.path(getattr(self, name))
+        if self.changelog_file:
+            self.path(self.changelog_file)
 
     def path(self, relative: str) -> Path:
         candidate = Path(relative)
@@ -112,6 +115,15 @@ class _Git:
 
     def succeeds(self, *args: str) -> bool:
         return self._run(args).returncode == 0
+
+    def is_ignored(self, path: str) -> bool:
+        """Whether ``git add`` would refuse ``path``; tracked files are accepted."""
+
+        args = ("check-ignore", "-q", "--", path)
+        result = self._run(args)
+        if result.returncode not in (0, 1):
+            raise ReleaseError(f"git {' '.join(args)} failed:\n{result.stderr.strip()}")
+        return result.returncode == 0
 
     def ensure_clean(self) -> None:
         if self("status", "--porcelain").strip():
@@ -332,6 +344,16 @@ def check_release(config: ReleaseConfig, version: str) -> Changelog:
     tag = config.tag(version)
     if git.local_tag_exists(tag) or git.remote_tag_exists(tag):
         raise ReleaseError(f"Tag {tag} already exists")
+    for path in (config.version_file, config.changelog_json, config.changelog_file):
+        if path and git.is_ignored(path):
+            hint = "Add an exception for it in .gitignore"
+            if path == config.changelog_file:
+                hint += (
+                    ", or set INJA_RELEASE_CHANGELOG_FILE to an empty value to skip it"
+                )
+            raise ReleaseError(
+                f"{path} is ignored by git, so the release cannot commit it. {hint}."
+            )
     return changelog
 
 
@@ -363,12 +385,18 @@ def publish_release(
     out("2. Checking version, changelog and tags")
     changelog = check_release(config, version)
 
-    out(f"3. Writing version {version} and {config.changelog_file}")
+    files = [config.version_file, config.changelog_json]
+    if config.changelog_file:
+        files.append(config.changelog_file)
+        out(f"3. Writing version {version} and {config.changelog_file}")
+    else:
+        out(f"3. Writing version {version}")
     write_version(config, version)
-    config.path(config.changelog_file).write_text(
-        render_markdown(changelog), encoding="utf-8"
-    )
-    git("add", "--", config.version_file, config.changelog_json, config.changelog_file)
+    if config.changelog_file:
+        config.path(config.changelog_file).write_text(
+            render_markdown(changelog), encoding="utf-8"
+        )
+    git("add", "--", *files)
     if not git.succeeds("diff", "--cached", "--quiet"):
         git("commit", "-m", message or f"Bump version to {tag}")
     git("push", remote, dev)

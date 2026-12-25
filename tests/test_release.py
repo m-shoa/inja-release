@@ -262,6 +262,67 @@ class PublishReleaseTests(GitProjectTestCase):
         with self.assertRaisesRegex(ReleaseError, "uncommitted changes"):
             self.release("1.1.0")
 
+    def prepare_release(self, gitignore=None):
+        """Commit and push a 1.1.0 entry, with ``gitignore`` as .gitignore."""
+
+        if gitignore is not None:
+            (self.project / ".gitignore").write_text(gitignore, encoding="utf-8")
+        self.write_changelog(release_entry("1.1.0"), release_entry("1.0.0"))
+        self.commit_file("feature.py", "FEATURE = True\n", "Add feature")
+        self.git("push", "origin", "dev")
+
+    def assert_nothing_changed(self):
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertIn('APP_VERSION = "1.0.0"', self.settings.read_text(encoding="utf-8"))
+        self.assertNotIn("v1.1.0", self.git("ls-remote", "--tags", "origin"))
+
+    def test_refuses_ignored_markdown_changelog_before_any_change(self):
+        self.prepare_release("*.md\n")
+        with self.assertRaisesRegex(
+            ReleaseError,
+            "CHANGELOG.md is ignored by git.*INJA_RELEASE_CHANGELOG_FILE",
+        ):
+            self.release("1.1.0")
+        self.assert_nothing_changed()
+        self.assertFalse((self.project / "CHANGELOG.md").exists())
+
+    def test_refuses_ignored_untracked_changelog_json(self):
+        self.git("rm", "--cached", "changelog.json")
+        self.prepare_release("changelog.json\n")
+        with self.assertRaisesRegex(
+            ReleaseError, r"changelog.json is ignored by git.*in \.gitignore\.$"
+        ):
+            self.release("1.1.0")
+        self.assert_nothing_changed()
+
+    def test_accepts_tracked_file_that_matches_an_ignore_pattern(self):
+        self.prepare_release("changelog.json\n")
+        self.release("1.1.0")
+        self.assertIn("v1.1.0", self.git("ls-remote", "--tags", "origin"))
+
+    def test_writes_no_markdown_changelog_when_turned_off(self):
+        self.prepare_release("*.md\n")
+        for value in (None, ""):
+            with self.subTest(value=value):
+                config = ReleaseConfig(
+                    project_dir=self.project,
+                    version_file="config/settings.py",
+                    changelog_file=value,
+                )
+                self.assertFalse(config.changelog_file)
+        publish_release(config, "1.1.0", self.output.append)
+        self.assertIn("3. Writing version 1.1.0", self.output)
+        self.assertFalse((self.project / "CHANGELOG.md").exists())
+        self.assertIn("v1.1.0", self.git("ls-remote", "--tags", "origin"))
+
+    def test_refuses_markdown_changelog_outside_the_project(self):
+        with self.assertRaisesRegex(ReleaseError, "inside the project directory"):
+            ReleaseConfig(
+                project_dir=self.project,
+                version_file="config/settings.py",
+                changelog_file="../x.md",
+            )
+
 
 class RollbackTests(GitProjectTestCase):
     def setUp(self):
