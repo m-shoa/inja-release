@@ -2,6 +2,18 @@
 
 All notable changes to this package. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 1.0.1 — unreleased
+
+### Security
+- Legacy updater: applying an update needs a CSRF token, paths stay inside the
+  project, only `https://` addresses are read, and downloaded files need a
+  matching `sha256`.
+
+### Upgrade notes
+- Run `migrate`.
+- Legacy updater only: add `sha256` to every file with a `download_url` in the
+  update JSON, and change `http://` addresses to `https://`.
+
 ## 1.0.0 — 2026-12-22
 
 First release as `inja-release`, a standalone package. It was developed as

@@ -790,7 +790,7 @@ class LegacyHttpsTests(LegacyChangeMixin, TestCase):
         with patch("inja_release.services.requests.get") as get:
             self.assert_refused(
                 "Only https URLs are allowed: http://example.com/x",
-                type="file", path="a.py", download_url="http://example.com/x",
+                type="file", path="a.py", sha256="0" * 64, download_url="http://example.com/x",
             )
         get.assert_not_called()
         self.assertFalse((self.project / "a.py").exists())
@@ -804,6 +804,60 @@ class LegacyHttpsTests(LegacyChangeMixin, TestCase):
             ):
                 self.assert_refused(
                     "Only https URLs are allowed",
-                    type="file", path="a.py", download_url="https://example.com/x",
+                    type="file", path="a.py", sha256=hashlib.sha256(b"").hexdigest(),
+                    download_url="https://example.com/x",
                 )
         self.assertFalse((self.project / "a.py").exists())
+
+
+class LegacyChecksumTests(LegacyChangeMixin, TestCase):
+    """A downloaded file is written only when its sha256 matches."""
+
+    content = b"new"
+    sha256 = hashlib.sha256(content).hexdigest()
+
+    def setUp(self):
+        super().setUp()
+        self.file = self.project / "a.py"
+        self.file.write_bytes(b"old")
+        get = patch(
+            "inja_release.services.requests.get", return_value=https_response(self.content)
+        )
+        self.get = get.start()
+        self.addCleanup(get.stop)
+        self.change = {
+            "type": "file", "path": "a.py", "download_url": "https://example.com/x", "backup": True
+        }
+
+    def assert_unchanged(self):
+        self.assertEqual(self.file.read_bytes(), b"old")
+        self.assertFalse((self.project / "backups").exists())
+
+    def test_missing_sha256_is_refused(self):
+        """Without a checksum nothing is downloaded or changed."""
+        for sha256 in (None, ""):
+            with self.subTest(sha256=sha256):
+                self.assert_refused("Missing sha256 for a.py", **self.change, sha256=sha256)
+        self.get.assert_not_called()
+        self.assert_unchanged()
+
+    def test_wrong_sha256_is_refused(self):
+        """A checksum that differs leaves the file as it was."""
+        for sha256 in ("0" * 64, "junk", self.sha256[:-1], 5):
+            with self.subTest(sha256=sha256):
+                self.assert_refused("sha256 mismatch for a.py", **self.change, sha256=sha256)
+        self.assert_unchanged()
+
+    def test_failed_download_changes_nothing(self):
+        """A download error leaves the file as it was."""
+        self.get.return_value.raise_for_status.side_effect = RuntimeError("500")
+        with self.assertRaises(RuntimeError):
+            self.apply(**self.change, sha256=self.sha256)
+        self.assert_unchanged()
+
+    def test_matching_sha256_updates_the_file(self):
+        """The file is backed up and replaced, whatever the case of the checksum."""
+        self.apply(**self.change, sha256=self.sha256.upper())
+        self.assertEqual(self.file.read_bytes(), b"new")
+        backup = self.project / "backups" / f"update_{self.history.id}" / "a.py"
+        self.assertEqual(backup.read_bytes(), b"old")

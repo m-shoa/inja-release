@@ -553,6 +553,43 @@ Set `INJA_RELEASE_LEGACY_ENABLED=true`. Its routes join `inja_release.urls`; its
 commands are `inja_release_check_updates [--force]` and
 `inja_release_apply_update <version> [--user <name>]`.
 
+The update URL (`UpdateSettings.update_url`) returns JSON like this:
+
+```json
+{
+  "latest_version": "1.1.0",
+  "update_available": true,
+  "updates": [
+    {
+      "version": "1.1.0",
+      "changes": [
+        {
+          "type": "file",
+          "action": "update",
+          "path": "shop/views.py",
+          "download_url": "https://example.com/1.1.0/views.py",
+          "sha256": "<sha256 of the file>",
+          "backup": true
+        },
+        {"type": "folder", "action": "create", "path": "media/shop"},
+        {"type": "script", "file": "after_update.py"},
+        {"type": "migration", "app": "shop"}
+      ]
+    }
+  ]
+}
+```
+
+- The update URL and every `download_url` must be `https://`, redirects included.
+- A file with a `download_url` needs its `sha256` (`shasum -a 256 <file>`);
+  without a match nothing is written.
+- Paths are relative to `BASE_DIR` and stay inside it; scripts are relative to
+  `updates/scripts/`. Absolute paths, `..` and links that lead outside are
+  refused.
+- `POST …/apply/` needs a staff user and a CSRF token.
+- `GET …/check/` (staff only) also saves the result of the check in
+  `UpdateSettings`; it applies nothing.
+
 ## Upgrading from inja_update
 
 The package used to be called `inja_update`. To upgrade a project:

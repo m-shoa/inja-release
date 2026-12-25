@@ -5,6 +5,7 @@ This module provides the UpdateService class that handles all update operations
 including checking for updates, applying updates, and rollback.
 """
 
+import hashlib
 import logging
 import requests
 import json
@@ -378,6 +379,16 @@ class UpdateService:
         try:
             full_path = _path_inside(settings.BASE_DIR, file_path)
             if action == 'update':
+                # Download and check the file before anything changes on disk
+                download_url = change.get('download_url')
+                if download_url:
+                    sha256 = change.get('sha256')
+                    if not sha256:
+                        raise UpdateError(f'Missing sha256 for {file_path}')
+                    response = _get_https(download_url, timeout=30)
+                    if hashlib.sha256(response.content).hexdigest() != str(sha256).lower():
+                        raise UpdateError(f'sha256 mismatch for {file_path}')
+                
                 # Backup if needed
                 if backup and full_path.exists():
                     backup_path = self._backup_file(full_path, update_history)
@@ -389,11 +400,7 @@ class UpdateService:
                         details={'backup_path': str(backup_path)}
                     )
                 
-                # Download and update file
-                download_url = change.get('download_url')
                 if download_url:
-                    response = _get_https(download_url, timeout=30)
-                    
                     # Create directory if needed
                     full_path.parent.mkdir(parents=True, exist_ok=True)
                     
