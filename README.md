@@ -48,30 +48,71 @@ Everything runs through `manage.py`; every setting lives in the project's
 
 ## Installation
 
-```bash
-pip install /path/to/inja-release
+On the development machine, from the project root:
+
+**1. Install the package.** Add this line to the project's `requirements.txt`
+(the server installs from it too) and run `pip install -r requirements.txt`:
+
+```text
+inja-release @ https://github.com/m-shoa/inja-release/archive/refs/tags/v1.0.1.zip
 ```
 
-Add `"inja_release"` to `INSTALLED_APPS`, then from the project root:
+To upgrade later, change the version in this line.
+
+**2. Add the app** `"inja_release"` to `INSTALLED_APPS`.
+
+**3. Add the settings and the webhook route:**
 
 ```bash
 python manage.py inja_release_init
-python manage.py migrate
 ```
 
-`inja_release_init` never overwrites existing values. It adds every missing
-`INJA_RELEASE_*` setting and `GITHUB_WEBHOOK_SECRET` at the end of `.env`
-(every other line, the file's mode and its owner stay as they were), and adds the
-webhook route to the root `urls.py` (this needs a literal `ROOT_URLCONF` and a
-list-based `urlpatterns`; if you add the line yourself, it is left alone):
+It adds every missing `INJA_RELEASE_*` setting and `GITHUB_WEBHOOK_SECRET` at
+the end of `.env`, and the webhook route to the root `urls.py`. Existing values
+and every other line stay as they were, so it is safe to run again.
+
+You do not need to edit `urls.py` yourself. The command writes this into the
+first `urlpatterns` list (it needs a literal `ROOT_URLCONF` and a list-based
+`urlpatterns`):
 
 ```python
-path("", include("inja_release.deployment.urls")),
+from django.urls import include as _inja_release_include, path as _inja_release_path
+urlpatterns = [
+    _inja_release_path("", _inja_release_include("inja_release.deployment.urls")),
+    # ... your routes
+]
 ```
 
-The notice window needs three more lines, see
-[Release notice window](#release-notice-window). Release these changes as
-usual: the server needs the package before it can deploy.
+If the route is already there, it is left alone. To add it by hand, use
+`path("", include("inja_release.deployment.urls"))`. With `i18n_patterns`, keep
+it in a plain `urlpatterns` list: under a language prefix GitHub's `POST` would
+be redirected and fail.
+
+**4. Create the tables:** `python manage.py migrate`.
+
+**5. Check these settings in `.env`.** The other defaults usually fit; all of
+them are listed under [Settings](#settings).
+
+| Where | Setting | Change it when |
+| --- | --- | --- |
+| development | `INJA_RELEASE_VERSION_FILE` | the version is not in the Django settings file, for example `version.py` |
+| development | `INJA_RELEASE_VERSION_VARIABLE` | the variable is not `APP_VERSION`, for example `__version__` |
+| development | `INJA_RELEASE_DEVELOPMENT_BRANCH` | the development branch is not `dev` |
+| both | `INJA_RELEASE_BRANCH` | the production branch is not `main` |
+| server | `GITHUB_WEBHOOK_SECRET` | always: set a secret |
+| server | `INJA_RELEASE_PYTHON_EXECUTABLE` | the site runs in cPanel or another virtual environment |
+| server | `INJA_RELEASE_RUNNER` | you want `external` instead of `thread`, see [Runners](#runners) |
+| server | `INJA_RELEASE_RESTART_METHOD` | touching `tmp/restart.txt` does not restart the site, see [Restart](#restart) |
+| server | `INJA_RELEASE_HEALTH_CHECK_URL` | after the first successful deployment: a page that must answer `2xx` |
+
+**6. Optional: the release notice window.** Releases and deployments work
+without it; only the window is missing. It needs three lines, see
+[Release notice window](#release-notice-window).
+
+Commit these changes, but not `.env`, and bring them to the server as you do
+now: the server needs the package before it can deploy. `.env` is not in Git,
+so run `inja_release_init` and `migrate` once on the server too, then continue
+with the server setup.
 
 ## Server setup
 
@@ -407,7 +448,9 @@ Versions are `MAJOR.MINOR.PATCH`; `type` is `new`, `improved` or `fixed`.
 suggested next versions, the commits since the latest tag and a draft entry
 (`Add…` → `new`, `Fix…` → `fixed`, the rest `improved`; merges and
 `Bump version` skipped). `--write` puts the draft at the top of
-`changelog.json`; then rewrite it for users.
+`changelog.json`, creating the file if it does not exist; then rewrite the
+entry for users. A new file has no `labels`: add them if your users do not read
+English.
 
 **2. Publish:** commit `changelog.json` on the development branch and run
 `python manage.py inja_release_deploy 1.4.0 [-m message]`. Before changing
@@ -547,7 +590,7 @@ The earlier URL-based updater (models, admin pages, commands) is kept but off
 and separate from webhook deployments. To turn it on:
 
 ```bash
-pip install "/path/to/inja-release[legacy]"   # adds requests
+pip install "inja-release[legacy] @ https://github.com/m-shoa/inja-release/archive/refs/tags/v1.0.1.zip"   # adds requests
 ```
 
 Set `INJA_RELEASE_LEGACY_ENABLED=true`. Its routes join `inja_release.urls`; its

@@ -29,6 +29,11 @@ dependencies = [
     "python-dotenv>=1.0",
 ]
 
+[project.urls]
+Source = "https://github.com/m-shoa/inja-release"
+Issues = "https://github.com/m-shoa/inja-release/issues"
+Changelog = "https://github.com/m-shoa/inja-release/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
 # The legacy remote update service (INJA_RELEASE_LEGACY_ENABLED=true).
 legacy = ["requests>=2.31"]
