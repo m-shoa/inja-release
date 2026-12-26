@@ -50,14 +50,26 @@ Everything runs through `manage.py`; every setting lives in the project's
 
 On the development machine, from the project root:
 
-**1. Install the package.** Add this line to the project's `requirements.txt`
-(the server installs from it too) and run `pip install -r requirements.txt`:
+**1. Install the package.** Add one of these lines to the project's
+`requirements.txt` (the server installs from it too) and run
+`pip install -r requirements.txt`.
+
+The wheel from the release page (recommended: ready to install, nothing is
+built on the server):
+
+```text
+inja-release @ https://github.com/m-shoa/inja-release/releases/download/v1.0.1/inja_release-1.0.1-py3-none-any.whl
+```
+
+Or the source code of the tag, which `pip` builds first:
 
 ```text
 inja-release @ https://github.com/m-shoa/inja-release/archive/refs/tags/v1.0.1.zip
 ```
 
-To upgrade later, change the version in this line.
+To upgrade later, change the version in the line; the wheel's address has it
+twice. All versions are on the
+[releases page](https://github.com/m-shoa/inja-release/releases).
 
 **2. Add the app** `"inja_release"` to `INSTALLED_APPS`.
 
@@ -590,7 +602,7 @@ The earlier URL-based updater (models, admin pages, commands) is kept but off
 and separate from webhook deployments. To turn it on:
 
 ```bash
-pip install "inja-release[legacy] @ https://github.com/m-shoa/inja-release/archive/refs/tags/v1.0.1.zip"   # adds requests
+pip install "inja-release[legacy] @ https://github.com/m-shoa/inja-release/releases/download/v1.0.1/inja_release-1.0.1-py3-none-any.whl"   # adds requests
 ```
 
 Set `INJA_RELEASE_LEGACY_ENABLED=true`. Its routes join `inja_release.urls`; its
