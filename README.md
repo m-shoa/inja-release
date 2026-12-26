@@ -12,8 +12,15 @@ Release, deploy and announce new versions of a Django project.
 - **Announce** (users): signed-in users see the release notes they have not
   seen yet.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/release-flow-dark.svg">
+  <img src=".github/images/release-flow-light.svg" alt="Deployment flow: release, signed webhook, database backup, migrate and restart, health check, and rollback if the check fails and it is safe">
+</picture>
+
 Everything runs through `manage.py`; every setting lives in the project's
 `.env` file.
+
+<img src=".github/images/release-demo.svg" width="100%" alt="Terminal demo: inja_release_prepare drafts the 1.4.0 changelog entry, inja_release_deploy publishes v1.4.0, and the server backs up the database, migrates and reports that the deployment succeeded">
 
 ## Contents
 
